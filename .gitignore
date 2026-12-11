@@ -38,6 +38,12 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+.vscode
+.claude
+.agents
+AGENTS.md
+CLAUDE.md
+
 example
 
 # generated native folders

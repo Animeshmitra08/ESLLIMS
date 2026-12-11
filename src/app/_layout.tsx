@@ -1,23 +1,16 @@
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { PaperProvider } from "react-native-paper";
 
-import { colors } from "@/constants/colors";
+import { theme } from "@/constants/theme";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
-import { HierarchyProvider } from "@/context/HierarchyContext";
+import { SampleProvider } from "@/context/SampleContext";
 
 // Keep the splash screen up until the saved session has been checked, so the
 // login screen doesn't flash for users who are already logged in.
 SplashScreen.preventAutoHideAsync();
-
-// Header for screens pushed on top of the drawer (lab and form pages).
-const detailHeaderOptions = {
-  headerShown: true,
-  headerStyle: { backgroundColor: colors.surface },
-  headerTintColor: colors.textPrimary,
-  headerTitleStyle: { fontWeight: "700" as const },
-  headerShadowVisible: false,
-};
 
 function RootNavigator() {
   const { user, isRestoring } = useAuth();
@@ -31,19 +24,21 @@ function RootNavigator() {
 
   // Changing a guard redirects automatically: logging in leaves the login
   // screen for the drawer, and logging out returns to login.
+  // Every screen draws its own Paper Appbar, so the stack header stays off.
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.colors.background },
+      }}
+    >
       <Stack.Protected guard={!isLoggedIn}>
         <Stack.Screen name="index" />
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn}>
         <Stack.Screen name="(drawer)" />
-        {/* The lab screen draws its own header with a back button. */}
-        <Stack.Screen name="lab/[id]" />
-        <Stack.Screen
-          name="form/[formid]"
-          options={{ ...detailHeaderOptions, headerBackTitle: "Back" }}
-        />
+        <Stack.Screen name="group/[title]" />
+        <Stack.Screen name="sample/[sampleId]" />
       </Stack.Protected>
     </Stack>
   );
@@ -51,10 +46,13 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <HierarchyProvider>
-        <RootNavigator />
-      </HierarchyProvider>
-    </AuthProvider>
+    <PaperProvider theme={theme}>
+      <StatusBar style="dark" />
+      <AuthProvider>
+        <SampleProvider>
+          <RootNavigator />
+        </SampleProvider>
+      </AuthProvider>
+    </PaperProvider>
   );
 }

@@ -1,8 +1,9 @@
 /**
- * ESL LIMS color palette (light mode only).
+ * ESL LIMS raw color palette (light mode only).
  *
- * `palette` holds the raw color scales. Screens should use the semantic
- * tokens in `colors` rather than referencing the scales directly.
+ * Screens should not use these directly: use the Paper theme in
+ * `@/constants/theme` (`theme.colors.*` or `useAppTheme()`). The palette is
+ * only for building that theme.
  */
 export const palette = {
   white: "#FFFFFF",
@@ -10,86 +11,56 @@ export const palette = {
   blue50: "#EFF6FF",
   blue100: "#DBEAFE",
   blue200: "#BFDBFE",
-  blue500: "#3B82F6",
   blue600: "#2563EB",
   blue700: "#1D4ED8",
-
-  teal100: "#CCFBF1",
-  teal200: "#99F6E4",
-  teal700: "#0F766E",
+  blue900: "#1E3A8A",
 
   slate50: "#F8FAFC",
   slate100: "#F1F5F9",
   slate200: "#E2E8F0",
-  slate400: "#94A3B8",
+  slate300: "#CBD5E1",
   slate500: "#64748B",
   slate700: "#334155",
   slate900: "#0F172A",
 
   red50: "#FEF2F2",
+  red200: "#FECACA",
   red600: "#DC2626",
+  red900: "#7F1D1D",
 
-  violet50: "#F5F3FF",
-  violet600: "#7C3AED",
-  orange50: "#FFF7ED",
-  orange600: "#EA580C",
-  emerald50: "#ECFDF5",
-  emerald600: "#059669",
-  amber50: "#FFFBEB",
-  amber600: "#D97706",
-  teal50: "#F0FDFA",
-  teal600: "#0D9488",
+  green50: "#F0FDF4",
+  green200: "#BBF7D0",
+  green700: "#15803D",
+  green900: "#14532D",
 } as const;
 
-/** Tint pairs for telling categories apart (e.g. the lab tiles). */
-export const categoryColors = {
-  blue: { tint: palette.blue600, soft: palette.blue50 },
-  violet: { tint: palette.violet600, soft: palette.violet50 },
-  orange: { tint: palette.orange600, soft: palette.orange50 },
-  emerald: { tint: palette.emerald600, soft: palette.emerald50 },
-  amber: { tint: palette.amber600, soft: palette.amber50 },
-  teal: { tint: palette.teal600, soft: palette.teal50 },
-} as const;
+/**
+ * Colors for the Home tiles, one hue per tile: a mid-tone fill (the icon
+ * circle on grid tiles, the whole "Recently viewed" card) with a dark
+ * foreground of the same hue for text and icons (at least 7:1).
+ */
+export type TileColor = { fill: string; on: string };
 
-export const colors = {
-  // Surfaces
-  background: palette.slate100,
-  surface: palette.white,
-  decorationPrimary: palette.blue200,
-  decorationAccent: palette.teal200,
+/**
+ * A Home tile's color from its position, passed between screens as a route
+ * param (e.g. "3"). Undefined when missing or invalid, so screens keep the
+ * default header.
+ */
+export const tileColorAt = (index?: string | number): TileColor | undefined => {
+  const n = Number(index);
+  if (index === undefined || index === "" || !Number.isInteger(n) || n < 0) return undefined;
+  return tilePalette[n % tilePalette.length];
+};
 
-  // Text
-  textPrimary: palette.slate900,
-  textSecondary: palette.slate500,
-  textPlaceholder: palette.slate400,
-  textOnPrimary: palette.white,
-  textOnPrimaryMuted: palette.blue100,
-
-  // Brand
-  primary: palette.blue600,
-  primaryPressed: palette.blue700,
-  primarySoft: palette.blue50,
-  onPrimaryOverlay: "rgba(255, 255, 255, 0.18)",
-  accent: palette.teal700,
-  accentSoft: palette.teal100,
-
-  // Lines
-  divider: palette.slate200,
-
-  // Inputs
-  inputBackground: palette.slate50,
-  inputBackgroundFocused: palette.white,
-  inputBorder: palette.slate200,
-  inputBorderFocused: palette.blue500,
-
-  // Feedback
-  error: palette.red600,
-  errorBackground: palette.red50,
-
-  // Dims the screen behind dialogs and sheets.
-  backdrop: "rgba(15, 23, 42, 0.45)",
-
-  // Shadows
-  shadowPrimary: "rgba(37, 99, 235, 0.30)",
-  shadowNeutral: "rgba(15, 23, 42, 0.08)",
-} as const;
+export const tilePalette: TileColor[] = [
+  { fill: "#FED7AA", on: "#7C2D12" }, // orange
+  { fill: "#BFDBFE", on: "#1E3A8A" }, // blue
+  { fill: "#BBF7D0", on: "#14532D" }, // green
+  { fill: "#E9D5FF", on: "#581C87" }, // purple
+  { fill: "#FDE68A", on: "#78350F" }, // amber
+  { fill: "#A5F3FC", on: "#164E63" }, // cyan
+  { fill: "#FECDD3", on: "#881337" }, // rose
+  { fill: "#99F6E4", on: "#134E4A" }, // teal
+  { fill: "#C7D2FE", on: "#312E81" }, // indigo
+  { fill: "#D9F99D", on: "#365314" }, // lime
+];

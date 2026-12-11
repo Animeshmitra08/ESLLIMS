@@ -1,19 +1,11 @@
 import { useState } from "react";
-import {
-  Alert,
-  FlatList,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SymbolView } from "expo-symbols";
+import { Alert, FlatList, Platform, RefreshControl, StyleSheet, View } from "react-native";
+import { Button, Divider, IconButton, List, SegmentedButtons, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { colors } from "@/constants/colors";
-import { openNotificationData, useNotifications } from "@/hooks/useNotifications";
+import EmptyState from "@/components/EmptyState";
+import { layout, theme } from "@/constants/theme";
+import { useNotifications } from "@/hooks/useNotifications";
 import {
   clearNotifications,
   deleteNotification,
@@ -65,10 +57,9 @@ export default function NotificationsScreen() {
 
   const open = (item: AppNotification) => {
     setNotificationRead(item.id, true).catch(logError);
-    openNotificationData(item.data);
   };
 
-  const showItemMenu = (item: AppNotification) => {
+  const confirmDelete = (item: AppNotification) => {
     confirm("Delete notification", `Delete "${item.title}"?`, "Delete", () =>
       deleteNotification(item.id).catch(logError)
     );
@@ -80,112 +71,93 @@ export default function NotificationsScreen() {
         data={visible}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
+        ItemSeparatorComponent={Divider}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
         }
         ListHeaderComponent={
-          <View style={styles.toolbar}>
-            <View style={styles.filters}>
-              {(["all", "unread"] as const).map((value) => (
-                <Pressable
-                  key={value}
-                  onPress={() => setFilter(value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: filter === value }}
-                  style={[styles.filter, filter === value && styles.filterActive]}
-                >
-                  <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>
-                    {value === "all" ? "All" : `Unread${unreadCount ? ` (${unreadCount})` : ""}`}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <View style={styles.actions}>
-              {unreadCount > 0 && (
-                <Pressable
-                  onPress={() => markAllNotificationsRead().catch(logError)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.actionText}>Mark all read</Text>
-                </Pressable>
-              )}
-              {notifications.length > 0 && (
-                <Pressable
+          <View style={styles.headerBlock}>
+            <SegmentedButtons
+              value={filter}
+              onValueChange={(value) => setFilter(value as Filter)}
+              buttons={[
+                { value: "all", label: "All", showSelectedCheck: true },
+                {
+                  value: "unread",
+                  label: unreadCount ? `Unread (${unreadCount})` : "Unread",
+                  showSelectedCheck: true,
+                },
+              ]}
+            />
+            {notifications.length > 0 && (
+              <View style={styles.actions}>
+                {unreadCount > 0 && (
+                  <Button compact onPress={() => markAllNotificationsRead().catch(logError)}>
+                    Mark all read
+                  </Button>
+                )}
+                <Button
+                  compact
+                  textColor={theme.colors.error}
                   onPress={() =>
                     confirm("Clear all", "Delete all notifications?", "Clear all", () =>
                       clearNotifications().catch(logError)
                     )
                   }
-                  hitSlop={8}
-                  accessibilityRole="button"
                 >
-                  <Text style={[styles.actionText, styles.actionDanger]}>Clear all</Text>
-                </Pressable>
-              )}
-            </View>
+                  Clear all
+                </Button>
+              </View>
+            )}
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <View style={styles.emptyIcon}>
-              <SymbolView
-                name={{ ios: "bell.slash", android: "notifications_off", web: "notifications_off" }}
-                tintColor={colors.textPlaceholder}
-                size={32}
-              />
-            </View>
-            <Text style={styles.emptyTitle}>
-              {filter === "unread" ? "No unread notifications" : "No notifications yet"}
-            </Text>
-            <Text style={styles.emptyText}>New notifications will appear here.</Text>
-          </View>
+          <EmptyState
+            title={filter === "unread" ? "No unread notifications" : "No notifications yet"}
+            message="New notifications will appear here."
+            icon="bell-off-outline"
+          />
         }
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => open(item)}
-            onLongPress={() => showItemMenu(item)}
-            accessibilityRole="button"
-            accessibilityHint="Long press to delete"
-            style={({ pressed }) => [
-              styles.card,
-              !item.read && styles.cardUnread,
-              pressed && styles.cardPressed,
-            ]}
-          >
-            <View style={styles.dotColumn}>{!item.read && <View style={styles.dot} />}</View>
-
-            <View style={styles.content}>
-              <Text style={[styles.title, !item.read && styles.titleUnread]} numberOfLines={2}>
-                {item.title}
-              </Text>
-              {!!item.body && (
-                <Text style={styles.body} numberOfLines={3}>
-                  {item.body}
+          <List.Item
+            title={item.title}
+            titleNumberOfLines={2}
+            titleStyle={!item.read && styles.titleUnread}
+            description={() => (
+              <View>
+                {!!item.body && (
+                  <Text variant="bodyMedium" numberOfLines={3} style={styles.muted}>
+                    {item.body}
+                  </Text>
+                )}
+                <Text variant="bodySmall" style={styles.time}>
+                  {formatTime(item.receivedAt)}
                 </Text>
-              )}
-              <Text style={styles.time}>{formatTime(item.receivedAt)}</Text>
-            </View>
-
-            <Pressable
-              onPress={() => setNotificationRead(item.id, !item.read).catch(logError)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={item.read ? "Mark as unread" : "Mark as read"}
-              style={({ pressed }) => [styles.toggle, pressed && styles.cardPressed]}
-            >
-              <SymbolView
-                name={
-                  item.read
-                    ? { ios: "envelope.badge", android: "mark_email_unread", web: "mark_email_unread" }
-                    : { ios: "envelope.open", android: "mark_email_read", web: "mark_email_read" }
-                }
-                tintColor={item.read ? colors.textSecondary : colors.primary}
+              </View>
+            )}
+            onPress={() => open(item)}
+            onLongPress={() => confirmDelete(item)}
+            accessibilityHint="Long press to delete"
+            left={() => (
+              <View style={styles.dotColumn}>{!item.read && <View style={styles.dot} />}</View>
+            )}
+            right={() => (
+              <IconButton
+                icon={item.read ? "email-mark-as-unread" : "email-open-outline"}
                 size={20}
+                iconColor={item.read ? theme.colors.onSurfaceVariant : theme.colors.primary}
+                onPress={() => setNotificationRead(item.id, !item.read).catch(logError)}
+                accessibilityLabel={item.read ? "Mark as unread" : "Mark as read"}
+                style={styles.toggle}
               />
-            </Pressable>
-          </Pressable>
+            )}
+            style={styles.item}
+          />
         )}
       />
     </SafeAreaView>
@@ -195,133 +167,52 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
   },
   list: {
-    padding: 16,
-    gap: 10,
     flexGrow: 1,
+    paddingBottom: 8,
     width: "100%",
-    maxWidth: 640,
+    maxWidth: layout.maxWidth,
     alignSelf: "center",
   },
-  toolbar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 10,
-    marginBottom: 4,
-  },
-  filters: {
-    flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    padding: 4,
-  },
-  filter: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-  },
-  filterActive: {
-    backgroundColor: colors.primary,
-  },
-  filterText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  filterTextActive: {
-    color: colors.textOnPrimary,
+  headerBlock: {
+    paddingHorizontal: layout.gutter,
+    paddingTop: 12,
+    paddingBottom: 4,
   },
   actions: {
     flexDirection: "row",
-    gap: 16,
+    justifyContent: "flex-end",
+    marginTop: 4,
   },
-  actionText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  actionDanger: {
-    color: colors.error,
-  },
-  card: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingRight: 12,
-    boxShadow: `0 4px 14px ${colors.shadowNeutral}`,
-  },
-  cardUnread: {
-    backgroundColor: colors.primarySoft,
-  },
-  cardPressed: {
-    opacity: 0.7,
+  item: {
+    paddingLeft: 0,
   },
   dotColumn: {
     width: 24,
     alignItems: "center",
-    paddingTop: 6,
+    paddingTop: 8,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.primary,
-  },
-  content: {
-    flex: 1,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: "500",
+    backgroundColor: theme.colors.primary,
   },
   titleUnread: {
     fontWeight: "700",
   },
-  body: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    marginTop: 4,
-    lineHeight: 19,
+  muted: {
+    color: theme.colors.onSurfaceVariant,
+    marginTop: 2,
   },
   time: {
-    color: colors.textPlaceholder,
-    fontSize: 12,
-    marginTop: 8,
+    color: theme.colors.outline,
+    marginTop: 6,
   },
   toggle: {
-    padding: 4,
-    marginLeft: 8,
-  },
-  empty: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: "700",
-  },
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    marginTop: 4,
+    margin: 0,
+    alignSelf: "center",
   },
 });

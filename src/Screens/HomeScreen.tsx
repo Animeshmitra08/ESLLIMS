@@ -1,103 +1,262 @@
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
-import { StatusBar } from "expo-status-bar";
-import type { SymbolViewProps } from "expo-symbols";
+import { useEffect, useMemo } from "react";
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Avatar, Card, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
 
-import AlertDialog from "@/components/AlertDialog";
 import EmptyState from "@/components/EmptyState";
-import LabGrid from "@/components/LabGrid";
-import { colors } from "@/constants/colors";
+import { tilePalette } from "@/constants/colors";
+import { layout, theme } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
-import { useHierarchy, type HierarchyMissing } from "@/context/HierarchyContext";
-import { useNotFoundAlert } from "@/hooks/useNotFoundAlert";
-import type { LocationTypes, PlantTypes } from "@/types/DataTypes";
+import { useSampleContext } from "@/context/SampleContext";
+import type { SubSbuDataTypes } from "@/types/SampleDataTypes";
+import { compareTiles, iconForTitle } from "@/constants/sampleGroups";
+import { useRecentSamples, type RecentSample } from "@/services/recentSamplesStore";
+import { samplePlacement } from "@/utils/displayName";
 
-type Fallback = { title: string; message: string; icon: SymbolViewProps["name"] };
+const GRID_GAP = 12;
+// Wide enough for most sample names, with the next card peeking in.
+const RECENT_CARD_WIDTH = 220;
 
-// What to tell the user for each level of the hierarchy that came back empty.
-const getFallback = (
-  missing: HierarchyMissing,
-  location: LocationTypes | null,
-  plant: PlantTypes | null
-): Fallback => {
-  switch (missing) {
-    case "location":
-      return {
-        title: "Location not found",
-        message: "No location is set up for your company yet. Please contact your administrator.",
-        icon: { ios: "mappin.slash", android: "location_off", web: "location_off" },
-      };
-    case "plant":
-      return {
-        title: "Plant not found",
-        message: `No plants are set up for ${location?.Name || "your location"} yet.`,
-        icon: { ios: "building.2", android: "factory", web: "factory" },
-      };
-    case "lab":
-      return {
-        title: "Labs not found",
-        message: `No labs are set up for ${plant?.Name || "your plant"} yet.`,
-        icon: { ios: "flask", android: "science", web: "science" },
-      };
-  }
+type GridGroup = {
+  title: string;
+  /** Samples in the tile. */
+  count: number;
+  /** Tabs the tile opens with; 0 for tiles without tabs. */
+  tabCount: number;
 };
+
+/** Groups samples into tiles and counts them, in TILE_ORDER. */
+const groupByTitle = (samples: SubSbuDataTypes[]): GridGroup[] => {
+  const tiles = new Map<string, { count: number; tabs: Set<string> }>();
+  for (const sample of samples) {
+    const { tile, tab } = samplePlacement(sample);
+    const entry = tiles.get(tile) ?? { count: 0, tabs: new Set<string>() };
+    entry.count += 1;
+    // Same tab names as SampleGroupScreen, so the count matches its tab bar.
+    if (tab) entry.tabs.add(tab);
+    tiles.set(tile, entry);
+  }
+  return [...tiles]
+    .map(([title, { count, tabs }]) => ({ title, count, tabCount: tabs.size }))
+    .sort((a, b) => compareTiles(a.title, b.title));
+};
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "3 items · 12 materials"; a tile without tabs counts as 1 item. */
+const tileSubtitle = ({ count, tabCount }: GridGroup) =>
+  `${plural(Math.max(tabCount, 1), "item")} · ${plural(count, "material")}`;
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  const { location, selectedPlant, loading, missing, allSamples } = useHierarchy();
-  const fallback = missing ? getFallback(missing, location, selectedPlant) : null;
-  const alert = useNotFoundAlert(missing ? `${missing}:${user?.companyId}` : null);
+  // Already de-duplicated by SampleId in SampleContext.
+  const {
+    samples,
+    loading,
+    error,
+    refresh,
+    recentSamples: last7DaysResults,
+    recentSamplesLoading: last7DaysLoading,
+  } = useSampleContext();
+  const { width } = useWindowDimensions();
+
+  // Only samples with a result in the last 7 days count, like on the group page,
+  // so departments without any recent data don't get a tile.
+  const samplesWithResults = useMemo(() => {
+    const ids = new Set(
+      last7DaysResults.map((r) => r.Sample_Id?.trim().toLowerCase()).filter(Boolean)
+    );
+    return samples.filter((s) => ids.has(s.SampleId.trim().toLowerCase()));
+  }, [samples, last7DaysResults]);
+
+  const groups = useMemo(() => groupByTitle(samplesWithResults), [samplesWithResults]);
+  // Tiles can still appear while older days load.
+  const waiting = loading || last7DaysLoading;
+
+  // Recently opened samples, newest first.
+  const recentSamples = useRecentSamples(user?.userName);
+
+  // A sample's card takes its department tile's color from the grid.
+  const colorIndexOfDepartment = (department: string, fallbackIndex: number) => {
+    const index = groups.findIndex((g) => g.title === department);
+    return (index >= 0 ? index : fallbackIndex) % tilePalette.length;
+  };
+
+  // The tile's color index goes along so the next screens' headers match it.
+  const openTile = (group: GridGroup, colorIndex: number) =>
+    router.push({
+      pathname: "/group/[title]",
+      params: { title: group.title, color: String(colorIndex) },
+    });
+
+  const openRecentSample = (sample: RecentSample, colorIndex: number) =>
+    router.push({
+      pathname: "/sample/[sampleId]",
+      params: {
+        sampleId: sample.sampleId,
+        name: sample.name,
+        department: sample.department,
+        color: String(colorIndex),
+        ...(sample.item ? { item: sample.item } : {}),
+      },
+    });
+
+  // Shows the exact tile titles (hidden characters included) to check the
+  // names in COMBINED_GROUPS against. Remove once the grouping is confirmed.
+  useEffect(() => {
+    if (__DEV__ && groups.length > 0) {
+      console.log("Home tile titles:", JSON.stringify(groups.map((g) => g.title)));
+    }
+  }, [groups]);
 
   // The route guard keeps this screen unreachable while logged out.
   if (!user) return null;
 
   const initials = user.userName.slice(0, 2).toUpperCase();
 
+  // 2 columns on phones, 3 on wider screens.
+  const contentWidth = Math.min(width, layout.maxWidth) - layout.gutter * 2;
+  const columns = contentWidth >= 600 ? 3 : 2;
+  const tileWidth = (contentWidth - GRID_GAP * (columns - 1)) / columns;
+
   return (
     // The drawer header covers the top inset; logout lives in the drawer.
     <SafeAreaView style={styles.root} edges={["bottom", "left", "right"]}>
-      <StatusBar style="dark" />
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* hero card */}
-        <View style={styles.hero}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-          <View style={styles.heroText}>
-            <Text style={styles.welcome}>Welcome back,</Text>
-            <Text style={styles.userName} numberOfLines={1}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} />}
+      >
+        <View style={styles.greeting}>
+          <Avatar.Text
+            size={48}
+            label={initials}
+            style={styles.avatar}
+            color={theme.colors.onPrimaryContainer}
+          />
+          <View style={styles.greetingText}>
+            <Text variant="bodyMedium" style={styles.muted}>
+              Welcome back
+            </Text>
+            <Text variant="titleLarge" numberOfLines={1}>
               {user.userName}
             </Text>
-            {location?.Name ? (
-              <Text style={styles.location} numberOfLines={1}>
-                {location.Name}
+            {user.role ? (
+              <Text variant="bodySmall" numberOfLines={1} style={styles.muted}>
+                {user.role}
               </Text>
             ) : null}
-            <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>{user.role}</Text>
-            </View>
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Labs</Text>
-        {loading ? (
-          <ActivityIndicator color={colors.primary} style={styles.loader} />
-        ) : fallback ? (
-          <EmptyState title={fallback.title} message={fallback.message} icon={fallback.icon} />
-        ) : (
-          <LabGrid />
-        )}
-      </ScrollView>
+        {recentSamples.length > 0 ? (
+          <>
+            <Text variant="titleMedium" style={styles.sectionTitle}>
+              Recently viewed
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={RECENT_CARD_WIDTH + GRID_GAP}
+              decelerationRate="fast"
+              contentContainerStyle={styles.slider}
+            >
+              {recentSamples.map((sample, index) => {
+                const colorIndex = colorIndexOfDepartment(sample.department, index);
+                const color = tilePalette[colorIndex];
+                // "BF 2 · Blast Furnace", or just the department when it has no tabs.
+                const subtitle = [sample.item, sample.department].filter(Boolean).join(" · ");
+                return (
+                  <Card
+                    key={sample.sampleId}
+                    mode="contained"
+                    style={[styles.recentCard, { backgroundColor: color.fill }]}
+                    onPress={() => openRecentSample(sample, colorIndex)}
+                    accessibilityLabel={`${sample.name}, ${subtitle}`}
+                  >
+                    <Card.Content style={styles.recentContent}>
+                      <Avatar.Icon
+                        size={36}
+                        icon={iconForTitle(sample.department)}
+                        style={styles.recentIcon}
+                        color={color.on}
+                      />
+                      <View style={styles.recentText}>
+                        <Text variant="titleSmall" numberOfLines={1} style={{ color: color.on }}>
+                          {sample.name}
+                        </Text>
+                        {subtitle ? (
+                          <Text
+                            variant="bodySmall"
+                            numberOfLines={1}
+                            style={[styles.recentSubtitle, { color: color.on }]}
+                          >
+                            {subtitle}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </Card.Content>
+                  </Card>
+                );
+              })}
+            </ScrollView>
+          </>
+        ) : null}
 
-      {fallback && (
-        <AlertDialog
-          visible={alert.visible}
-          title={fallback.title}
-          message={fallback.message}
-          icon={fallback.icon}
-          onClose={alert.dismiss}
-        />
-      )}
+        <Text variant="titleMedium" style={styles.sectionTitle}>
+          Departments
+        </Text>
+
+        {groups.length > 0 ? (
+          <View style={styles.grid}>
+            {groups.map((group, index) => {
+              // Each tile's icon gets the next color, so neighbours differ.
+              const colorIndex = index % tilePalette.length;
+              const color = tilePalette[colorIndex];
+              return (
+                <Card
+                  key={group.title}
+                  mode="outlined"
+                  style={[styles.gridCard, { width: tileWidth }]}
+                  onPress={() => openTile(group, colorIndex)}
+                  accessibilityLabel={`${group.title}, ${tileSubtitle(group)}`}
+                >
+                  <Card.Content style={styles.tile}>
+                    <Avatar.Icon
+                      size={44}
+                      icon={iconForTitle(group.title)}
+                      style={{ backgroundColor: color.fill }}
+                      color={color.on}
+                    />
+                    <Text variant="titleMedium" numberOfLines={2} style={styles.tileTitle}>
+                      {group.title}
+                    </Text>
+                    <Text variant="bodySmall" style={styles.muted}>
+                      {tileSubtitle(group)}
+                    </Text>
+                  </Card.Content>
+                </Card>
+              );
+            })}
+          </View>
+        ) : waiting ? (
+          <ActivityIndicator style={styles.loader} />
+        ) : error ? (
+          <EmptyState icon="alert-circle-outline" title="Couldn't load samples" message={error} />
+        ) : (
+          <EmptyState
+            icon="calendar-blank-outline"
+            title="No recent results"
+            message="No department has results from the last 7 days."
+          />
+        )}
+
+        {groups.length > 0 && waiting ? (
+          <Text variant="bodySmall" style={styles.loadingMore}>
+            Loading older results…
+          </Text>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -105,76 +264,82 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: theme.colors.background,
   },
-  scroll: {
-    padding: 20,
+  content: {
+    padding: layout.gutter,
     width: "100%",
-    maxWidth: 640,
+    maxWidth: layout.maxWidth,
     alignSelf: "center",
   },
-  hero: {
+  greeting: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.primary,
-    borderRadius: 24,
-    padding: 20,
-    marginBottom: 20,
-    boxShadow: `0 12px 28px ${colors.shadowPrimary}`,
+    gap: 16,
+    paddingVertical: 8,
   },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.onPrimaryOverlay,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 16,
+    backgroundColor: theme.colors.primaryContainer,
   },
-  avatarText: {
-    color: colors.textOnPrimary,
-    fontSize: 22,
-    fontWeight: "800",
-  },
-  heroText: {
+  greetingText: {
     flex: 1,
   },
-  welcome: {
-    color: colors.textOnPrimaryMuted,
-    fontSize: 14,
-  },
-  userName: {
-    color: colors.textOnPrimary,
-    fontSize: 22,
-    fontWeight: "700",
-    marginTop: 2,
-  },
-  location: {
-    color: colors.textOnPrimaryMuted,
-    fontSize: 14,
-    marginTop: 2,
-  },
-  roleBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.onPrimaryOverlay,
-    borderRadius: 999,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    marginTop: 8,
-  },
-  roleBadgeText: {
-    color: colors.textOnPrimary,
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-  },
-  loader: {
-    marginTop: 24,
+  muted: {
+    color: theme.colors.onSurfaceVariant,
   },
   sectionTitle: {
-    color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: "700",
+    marginTop: 24,
     marginBottom: 12,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: GRID_GAP,
+  },
+  gridCard: {
+    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.outline,
+  },
+  slider: {
+    gap: GRID_GAP,
+    // Room for the card outlines at the edges.
+    paddingVertical: 2,
+  },
+  recentCard: {
+    width: RECENT_CARD_WIDTH,
+  },
+  recentContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  recentText: {
+    flex: 1,
+  },
+  // A soft white circle on the colored card, so the icon reads as a badge.
+  recentIcon: {
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+  },
+  recentSubtitle: {
+    opacity: 0.85,
+  },
+  tile: {
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 16,
+  },
+  tileTitle: {
+    marginTop: 8,
+    textAlign: "center",
+  },
+  loader: {
+    marginTop: 32,
+  },
+  loadingMore: {
+    marginTop: 12,
+    textAlign: "center",
+    color: theme.colors.onSurfaceVariant,
   },
 });

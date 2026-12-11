@@ -11,7 +11,6 @@ import {
   loadNotifications,
   subscribeNotifications,
 } from "@/services/notificationStore";
-import { NEW_SAMPLE_NOTIFICATION_TYPE } from "@/services/sampleNotificationService";
 
 /** Saved notifications (newest first) and the unread count; updates live. */
 export function useNotifications() {
@@ -24,33 +23,9 @@ export function useNotifications() {
   return { notifications, unreadCount };
 }
 
-/** The form a notification points to, from its data payload. */
-export const getNotificationFormId = (data: Record<string, string>) =>
-  data.formid ?? data.formId ?? data.FormId;
-
-/**
- * Open what a notification points to. Returns false if it points nowhere.
- *   - a form → that form;
- *   - a sample (sample notifications) → the samples screen, showing it;
- *   - several samples (the summary notification) → the samples screen.
- */
-export const openNotificationData = (data: Record<string, string>) => {
-  const formid = getNotificationFormId(data);
-  if (formid) {
-    router.push({
-      pathname: "/form/[formid]",
-      params: data.lab ? { formid, lab: data.lab } : { formid },
-    });
-  } else if (data.type === NEW_SAMPLE_NOTIFICATION_TYPE) {
-    router.push(data.sampleId ? { pathname: "/samples", params: { sampleId: data.sampleId } } : "/samples");
-  } else {
-    return false;
-  }
-  return true;
-};
-
-const openNotificationTarget = ({ data }: OpenedNotification) => {
-  if (!openNotificationData(data)) router.push("/notifications");
+// A tapped notification opens the notifications list.
+const openNotificationTarget = (_notification: OpenedNotification) => {
+  router.push("/notifications");
 };
 
 /**

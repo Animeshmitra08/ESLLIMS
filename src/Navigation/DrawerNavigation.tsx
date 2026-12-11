@@ -1,22 +1,16 @@
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type ColorValue,
-} from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import {
   Drawer,
   DrawerContentScrollView,
-  DrawerItemList,
   type DrawerContentComponentProps,
+  type DrawerHeaderProps,
 } from "expo-router/drawer";
 import { router } from "expo-router";
-import { SymbolView, type SymbolViewProps } from "expo-symbols";
+import { Appbar, Badge, Button, Divider, Drawer as PaperDrawer, Text } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors } from "@/constants/colors";
+import type { IconName } from "@/constants/icons";
+import { theme } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useConfirmLogout } from "@/hooks/useConfirmLogout";
 import { useNotifications, useNotificationSync } from "@/hooks/useNotifications";
@@ -25,7 +19,9 @@ type DrawerScreen = {
   /** Route file name in src/app/(drawer), without the extension. */
   name: string;
   title: string;
-  icon: SymbolViewProps["name"];
+  /** Outlined icon, and the filled one shown while the screen is active. */
+  icon: IconName;
+  activeIcon: IconName;
   /** Show the unread notification count next to the label. */
   showUnreadCount?: boolean;
 };
@@ -40,32 +36,21 @@ type DrawerScreen = {
  *   3. Add an entry here with name "reports".
  */
 const DRAWER_SCREENS: DrawerScreen[] = [
-  {
-    name: "home",
-    title: "Home",
-    icon: { ios: "house", android: "home", web: "home" },
-  },
-  {
-    name: "samples",
-    title: "Samples",
-    icon: { ios: "testtube.2", android: "science", web: "science" },
-  },
+  { name: "home", title: "Home", icon: "home-outline", activeIcon: "home" },
   {
     name: "notifications",
     title: "Notifications",
-    icon: { ios: "bell", android: "notifications", web: "notifications" },
+    icon: "bell-outline",
+    activeIcon: "bell",
     showUnreadCount: true,
   },
   {
     name: "send-notification",
     title: "Send Notification",
-    icon: { ios: "paperplane", android: "send", web: "send" },
+    icon: "send-outline",
+    activeIcon: "send",
   },
-  {
-    name: "settings",
-    title: "Settings",
-    icon: { ios: "gearshape", android: "settings", web: "settings" },
-  },
+  { name: "settings", title: "Settings", icon: "cog-outline", activeIcon: "cog" },
 ];
 
 export default function DrawerNavigation() {
@@ -76,36 +61,13 @@ export default function DrawerNavigation() {
     <Drawer
       drawerContent={(props) => <DrawerContent {...props} />}
       screenOptions={{
-        headerRight: () => <NotificationBell />,
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.textPrimary,
-        headerTitleStyle: { fontWeight: "700" },
-        headerShadowVisible: false,
-        sceneStyle: { backgroundColor: colors.background },
-        drawerStyle: { backgroundColor: colors.surface },
-        drawerActiveTintColor: colors.primary,
-        drawerActiveBackgroundColor: colors.primarySoft,
-        drawerInactiveTintColor: colors.textSecondary,
-        drawerLabelStyle: { fontSize: 15, fontWeight: "600" },
-        drawerItemStyle: { borderRadius: 12 },
+        header: (props) => <DrawerHeader {...props} />,
+        sceneStyle: { backgroundColor: theme.colors.background },
+        drawerStyle: { backgroundColor: theme.colors.surface },
       }}
     >
       {DRAWER_SCREENS.map((screen) => (
-        <Drawer.Screen
-          key={screen.name}
-          name={screen.name}
-          options={{
-            title: screen.title,
-            drawerLabel: screen.showUnreadCount
-              ? ({ color }) => <UnreadLabel title={screen.title} color={color} />
-              : screen.title,
-            drawerIcon: ({ color, size }) => (
-              <SymbolView name={screen.icon} tintColor={color} size={size} />
-            ),
-            // The bell would just link to the screen you're on.
-            ...(screen.name === "notifications" && { headerRight: undefined }),
-          }}
-        />
+        <Drawer.Screen key={screen.name} name={screen.name} options={{ title: screen.title }} />
       ))}
     </Drawer>
   );
@@ -113,95 +75,95 @@ export default function DrawerNavigation() {
 
 const formatCount = (count: number) => (count > 99 ? "99+" : String(count));
 
-function NotificationBell() {
+function DrawerHeader({ navigation, options, route }: DrawerHeaderProps) {
   const { unreadCount } = useNotifications();
+  // The bell would just link to the screen you're on.
+  const showBell = route.name !== "notifications";
+
   return (
-    <Pressable
-      onPress={() => router.push("/notifications")}
-      hitSlop={8}
-      accessibilityRole="button"
-      accessibilityLabel={
-        unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"
-      }
-      style={({ pressed }) => [styles.bell, pressed && styles.logoutPressed]}
-    >
-      <SymbolView
-        name={{ ios: "bell", android: "notifications", web: "notifications" }}
-        tintColor={colors.textPrimary}
-        size={24}
-      />
-      {unreadCount > 0 && (
-        <View style={styles.bellBadge}>
-          <Text style={styles.badgeText}>{formatCount(unreadCount)}</Text>
+    <Appbar.Header>
+      <Appbar.Action icon="menu" onPress={navigation.openDrawer} accessibilityLabel="Open menu" />
+      <Appbar.Content title={options.title ?? route.name} />
+      {showBell && (
+        <View>
+          <Appbar.Action
+            icon="bell-outline"
+            onPress={() => router.push("/notifications")}
+            accessibilityLabel={
+              unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"
+            }
+          />
+          <Badge visible={unreadCount > 0} size={16} style={styles.bellBadge}>
+            {formatCount(unreadCount)}
+          </Badge>
         </View>
       )}
-    </Pressable>
+    </Appbar.Header>
   );
 }
 
-function UnreadLabel({ title, color }: { title: string; color: ColorValue }) {
-  const { unreadCount } = useNotifications();
-  return (
-    <View style={styles.labelRow}>
-      <Text style={[styles.label, { color }]}>{title}</Text>
-      {unreadCount > 0 && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>{formatCount(unreadCount)}</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function DrawerContent(props: DrawerContentComponentProps) {
+function DrawerContent({ state, navigation }: DrawerContentComponentProps) {
   const { user } = useAuth();
+  const { unreadCount } = useNotifications();
   const insets = useSafeAreaInsets();
   const confirmLogout = useConfirmLogout();
+  const activeRoute = state.routes[state.index]?.name;
 
   return (
     <View style={styles.root}>
-      <DrawerContentScrollView {...props} contentContainerStyle={styles.scroll}>
+      <DrawerContentScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.profile}>
           <Image
             source={require("@/assets/images/esl_logo.png")}
             style={styles.logo}
             accessibilityLabel="ESL logo"
           />
-          <Text style={styles.brand}>ESL LIMS</Text>
+          <Text variant="labelLarge" style={styles.brand}>
+            ESL LIMS
+          </Text>
           {user && (
             <>
-              <Text style={styles.userName} numberOfLines={1}>
+              <Text variant="titleMedium" numberOfLines={1} style={styles.userName}>
                 {user.userName}
               </Text>
-              <Text style={styles.meta} numberOfLines={2}>
+              <Text variant="bodySmall" numberOfLines={2} style={styles.muted}>
                 {user.role}
               </Text>
             </>
           )}
         </View>
 
-        <View style={styles.divider} />
+        <Divider style={styles.divider} />
 
-        <DrawerItemList {...props} />
+        {DRAWER_SCREENS.map((screen) => {
+          const active = activeRoute === screen.name;
+          return (
+            <PaperDrawer.Item
+              key={screen.name}
+              label={screen.title}
+              icon={active ? screen.activeIcon : screen.icon}
+              active={active}
+              onPress={() => navigation.navigate(screen.name)}
+              right={
+                screen.showUnreadCount && unreadCount > 0
+                  ? () => <Badge>{formatCount(unreadCount)}</Badge>
+                  : undefined
+              }
+            />
+          );
+        })}
       </DrawerContentScrollView>
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-        <Pressable
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <Button
+          icon="logout"
+          mode="text"
+          textColor={theme.colors.error}
           onPress={confirmLogout}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.logout, pressed && styles.logoutPressed]}
+          contentStyle={styles.logoutContent}
         >
-          <SymbolView
-            name={{
-              ios: "rectangle.portrait.and.arrow.right",
-              android: "logout",
-              web: "logout",
-            }}
-            tintColor={colors.error}
-            size={20}
-          />
-          <Text style={styles.logoutText}>Logout</Text>
-        </Pressable>
+          Log out
+        </Button>
       </View>
     </View>
   );
@@ -210,107 +172,49 @@ function DrawerContent(props: DrawerContentComponentProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: theme.colors.surface,
   },
   scroll: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 0,
   },
   profile: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 28,
     paddingTop: 8,
     paddingBottom: 20,
   },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    marginBottom: 12,
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    marginBottom: 16,
   },
   brand: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "800",
+    color: theme.colors.primary,
     letterSpacing: 1,
   },
   userName: {
-    color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 4,
-  },
-  meta: {
-    color: colors.textSecondary,
-    fontSize: 13,
     marginTop: 2,
   },
+  muted: {
+    color: theme.colors.onSurfaceVariant,
+  },
   divider: {
-    height: 1,
-    backgroundColor: colors.divider,
-    marginHorizontal: 8,
+    marginHorizontal: 28,
     marginBottom: 12,
   },
   footer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.divider,
-  },
-  logout: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
     paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: colors.errorBackground,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.outlineVariant,
   },
-  logoutPressed: {
-    opacity: 0.7,
-  },
-  logoutText: {
-    color: colors.error,
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  bell: {
-    marginRight: 16,
-    padding: 4,
+  logoutContent: {
+    justifyContent: "flex-start",
+    paddingLeft: 4,
   },
   bellBadge: {
     position: "absolute",
-    top: 0,
-    right: -2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: colors.error,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
-  labelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  label: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  badge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    paddingHorizontal: 6,
-    backgroundColor: colors.error,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeText: {
-    color: colors.textOnPrimary,
-    fontSize: 11,
-    fontWeight: "700",
+    top: 6,
+    right: 6,
   },
 });
