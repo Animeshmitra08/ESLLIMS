@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import EmptyState from "@/components/EmptyState";
 import { layout, theme } from "@/constants/theme";
+import { useSampleContext } from "@/context/SampleContext";
 import { openNotificationData, useNotifications } from "@/hooks/useNotifications";
 import {
   clearNotifications,
@@ -44,6 +45,7 @@ const logError = (e: unknown) => console.warn("Notification update failed", e);
 
 export default function NotificationsScreen() {
   const { notifications, unreadCount } = useNotifications();
+  const { setSampleRange } = useSampleContext();
   const [filter, setFilter] = useState<Filter>("all");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -57,8 +59,8 @@ export default function NotificationsScreen() {
 
   const open = (item: AppNotification) => {
     setNotificationRead(item.id, true).catch(logError);
-    // New-sample alerts open the sample.
-    openNotificationData(item.data);
+    // Notifications about a sample open Sample Details.
+    openNotificationData(item.data, setSampleRange, item.receivedAt);
   };
 
   const confirmDelete = (item: AppNotification) => {

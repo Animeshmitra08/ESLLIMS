@@ -179,6 +179,8 @@ const singleAlert = (r: SampleResponse, info: SampleInfo): AppNotification => {
       name: info.name,
       department: info.department,
       ...(info.item ? { item: info.item } : {}),
+      // So opening it shows a date range that includes this result.
+      ...(Number.isFinite(time) ? { resultAt: String(time) } : {}),
     },
     receivedAt: Date.now(),
     read: false,
