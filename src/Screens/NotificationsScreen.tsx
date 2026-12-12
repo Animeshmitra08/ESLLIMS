@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import EmptyState from "@/components/EmptyState";
 import { layout, theme } from "@/constants/theme";
-import { useNotifications } from "@/hooks/useNotifications";
+import { openNotificationData, useNotifications } from "@/hooks/useNotifications";
 import {
   clearNotifications,
   deleteNotification,
@@ -57,6 +57,8 @@ export default function NotificationsScreen() {
 
   const open = (item: AppNotification) => {
     setNotificationRead(item.id, true).catch(logError);
+    // New-sample alerts open the sample.
+    openNotificationData(item.data);
   };
 
   const confirmDelete = (item: AppNotification) => {
@@ -131,7 +133,12 @@ export default function NotificationsScreen() {
             description={() => (
               <View>
                 {!!item.body && (
-                  <Text variant="bodyMedium" numberOfLines={3} style={styles.muted}>
+                  <Text
+                    variant="bodyMedium"
+                    // Sample alerts list their out-of-spec values, one per line.
+                    numberOfLines={item.data?.type?.startsWith("sample") ? 8 : 3}
+                    style={styles.muted}
+                  >
                     {item.body}
                   </Text>
                 )}

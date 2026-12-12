@@ -23,9 +23,29 @@ export function useNotifications() {
   return { notifications, unreadCount };
 }
 
-// A tapped notification opens the notifications list.
-const openNotificationTarget = (_notification: OpenedNotification) => {
-  router.push("/notifications");
+/**
+ * Where a notification leads: a new-sample alert opens that sample, anything
+ * else the notifications list. Returns false when there's nothing to open.
+ */
+export const openNotificationData = (data: Record<string, string> | undefined) => {
+  if (data?.type === "sample" && data.sampleId) {
+    router.push({
+      pathname: "/sample/[sampleId]",
+      params: {
+        sampleId: data.sampleId,
+        ...(data.name ? { name: data.name } : {}),
+        ...(data.department ? { department: data.department } : {}),
+        ...(data.item ? { item: data.item } : {}),
+      },
+    });
+    return true;
+  }
+  return false;
+};
+
+// A tapped notification opens its sample, or the notifications list.
+const openNotificationTarget = (notification: OpenedNotification) => {
+  if (!openNotificationData(notification.data)) router.push("/notifications");
 };
 
 /**

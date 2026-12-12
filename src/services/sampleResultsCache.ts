@@ -211,6 +211,33 @@ export const invalidateDays = (days: string[]) => {
   }
 };
 
+/** These days' cached entries, for saving on the device. */
+export const exportDays = (days: string[]) => {
+  const out: Record<string, Entry> = {};
+  for (const day of days) {
+    const entry = cache.get(day);
+    if (entry) out[day] = entry;
+  }
+  return out;
+};
+
+/**
+ * Put saved days back into the cache for `userName`. Days already in the
+ * cache are kept (they're newer). Saved days keep their old fetch time, so
+ * they are shown at once and then downloaded again in the background.
+ * Returns whether anything was added.
+ */
+export const importDays = (userName: string, days: Record<string, Entry>) => {
+  if (owner !== userName) return false;
+  let added = false;
+  for (const [day, entry] of Object.entries(days)) {
+    if (cache.has(day) || !Array.isArray(entry?.results)) continue;
+    cache.set(day, { results: entry.results, fetchedAt: Number(entry.fetchedAt) || 0 });
+    added = true;
+  }
+  return added;
+};
+
 /** Free days outside the 7-day window and the range being viewed. */
 export const pruneCache = (keep: string[]) => {
   const keepSet = new Set([...recentDays(PREFETCH_DAYS), ...keep]);

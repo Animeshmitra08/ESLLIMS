@@ -1,12 +1,24 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
+export type SampleAlertType = "all" | "outOfSpec";
+
 export type AppSettings = {
   /** Show notifications on screen. They're still saved to the list when off. */
   notifications: boolean;
   sound: boolean;
   /** Android only; on iOS vibration follows the system settings. */
   vibrate: boolean;
+  /** Which new sample results to notify about (see sampleAlerts): every one, or only out-of-spec ones. */
+  sampleAlertType: SampleAlertType;
+  /** Minutes between checks for new samples: 3, 5, 15 or 30. */
+  sampleCheckMinutes: number;
+  /** Show the Recently viewed slider on Home. */
+  showRecent: boolean;
+  /** Color a department's screens' headers with its Home tile color. */
+  coloredHeaders: boolean;
+  /** Keep the last loaded data on the device so the app opens instantly. */
+  saveOffline: boolean;
 };
 
 /**
@@ -21,6 +33,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifications: true,
   sound: true,
   vibrate: true,
+  sampleAlertType: "all",
+  sampleCheckMinutes: 15,
+  showRecent: true,
+  coloredHeaders: true,
+  saveOffline: true,
 };
 
 // Readable in the background on a locked iPhone, like the notification list.

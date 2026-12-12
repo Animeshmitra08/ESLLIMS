@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import notifee, {
+  AndroidGroupAlertBehavior,
   AndroidImportance,
   AndroidStyle,
   type Notification,
@@ -114,7 +115,17 @@ export const fromRemoteMessage = (message: RemoteMessage): AppNotification => {
  * notifications off it's only saved to the list. A notification that's
  * already saved isn't shown again.
  */
-export const saveAndDisplay = async (notification: AppNotification) => {
+export type DisplayGroup = {
+  /** Notifications with the same id are stacked together. */
+  id: string;
+  /**
+   * Don't alert (sound/vibration) for this one — used for all but the first of
+   * a batch, so a batch alerts once instead of once per notification.
+   */
+  quiet: boolean;
+};
+
+export const saveAndDisplay = async (notification: AppNotification, group?: DisplayGroup) => {
   const isNew = await addNotification(notification);
   if (!isNew) return;
 
@@ -123,6 +134,7 @@ export const saveAndDisplay = async (notification: AppNotification) => {
   if (!settings.notifications) return;
 
   const channelId = await ensureSettingsChannel(settings);
+  const sound = settings.sound && !group?.quiet;
   await notifee.displayNotification({
     id: notification.id,
     title: notification.title,
@@ -133,18 +145,56 @@ export const saveAndDisplay = async (notification: AppNotification) => {
       // Heads-up banner and sound on Android 7 and older; newer versions take
       // both from the channel.
       importance: AndroidImportance.HIGH,
-      ...(settings.sound ? { sound: "default" } : {}),
+      ...(sound ? { sound: "default" } : {}),
       pressAction: { id: "default", launchActivity: "default" },
       style: { type: AndroidStyle.BIGTEXT, text: notification.body },
+      // In a group, only the group summary alerts (see displayGroupSummary).
+      ...(group
+        ? { groupId: group.id, groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY }
+        : {}),
     },
     ios: {
-      ...(settings.sound ? { sound: "default" } : {}),
+      ...(sound ? { sound: "default" } : {}),
+      // iOS stacks notifications with the same thread id.
+      ...(group ? { threadId: group.id } : {}),
       foregroundPresentationOptions: {
         banner: true,
         list: true,
         badge: true,
-        sound: settings.sound,
+        sound,
       },
+    },
+  });
+};
+
+/**
+ * The header of a group of notifications on Android: collapsed it lists the
+ * lines; tapping the arrow expands every notification in the group. Not saved
+ * to the list (the notifications in it are). iOS stacks threads by itself,
+ * so nothing is shown there.
+ */
+export const displayGroupSummary = async (
+  groupId: string,
+  title: string,
+  lines: string[]
+) => {
+  if (Platform.OS !== "android") return;
+  const settings = await ensureSettingsLoaded();
+  if (!settings.notifications) return;
+  const channelId = await ensureSettingsChannel(settings);
+  await notifee.displayNotification({
+    id: `${groupId}_summary`,
+    title,
+    body: lines.join(", "),
+    android: {
+      channelId,
+      importance: AndroidImportance.HIGH,
+      ...(settings.sound ? { sound: "default" } : {}),
+      groupId,
+      groupSummary: true,
+      groupAlertBehavior: AndroidGroupAlertBehavior.SUMMARY,
+      pressAction: { id: "default", launchActivity: "default" },
+      style: { type: AndroidStyle.INBOX, lines, title, summary: "ESL LIMS" },
     },
   });
 };

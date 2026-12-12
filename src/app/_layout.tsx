@@ -23,7 +23,7 @@ function RootNavigator() {
   if (isRestoring) return null;
 
   // Changing a guard redirects automatically: logging in leaves the login
-  // screen for the drawer, and logging out returns to login.
+  // screen for Home, and logging out returns to login.
   // Every screen draws its own Paper Appbar, so the stack header stays off.
   return (
     <Stack
@@ -36,7 +36,7 @@ function RootNavigator() {
         <Stack.Screen name="index" />
       </Stack.Protected>
       <Stack.Protected guard={isLoggedIn}>
-        <Stack.Screen name="(drawer)" />
+        <Stack.Screen name="(main)" />
         <Stack.Screen name="group/[title]" />
         <Stack.Screen name="sample/[sampleId]" />
       </Stack.Protected>

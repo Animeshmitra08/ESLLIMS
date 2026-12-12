@@ -14,6 +14,9 @@ import {
   setCurrentUserForNotifications,
 } from "@/services/NotificationService";
 import { clearNotifications } from "@/services/notificationStore";
+import { clearOffline } from "@/services/offlineStore";
+import { clearSampleAlertState } from "@/services/sampleAlerts";
+import { unregisterSampleAlertTask } from "@/services/sampleAlertTask";
 import { clearSession, loadSession, saveSession } from "@/services/session";
 
 type AuthContextValue = {
@@ -43,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(session.user);
         } else {
           await clearSession();
+          clearOffline();
         }
       } catch (e) {
         console.warn("Failed to restore session", e);
@@ -90,6 +94,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.warn("Failed to clear session", e);
     }
+    // Lab data saved for instant start-up belongs to the user logging out.
+    clearOffline();
+    // Stop checking for new samples for this user.
+    clearSampleAlertState();
+    unregisterSampleAlertTask().catch((e) =>
+      console.warn("Failed to stop the background sample check", e)
+    );
     try {
       await resetNotificationService();
       // Saved notifications belong to the user who is logging out.

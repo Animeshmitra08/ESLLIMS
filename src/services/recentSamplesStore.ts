@@ -95,6 +95,22 @@ export const addRecentSample = async (sample: RecentSample) => {
   }
 };
 
+/** Empty the current user's list. */
+export const clearRecentSamples = async () => {
+  const userName = currentUser;
+  setRecent(EMPTY);
+  if (userName && isSupported) {
+    try {
+      await SecureStore.deleteItemAsync(keyFor(userName));
+    } catch (e) {
+      console.warn("Failed to clear recently viewed samples", e);
+    }
+  }
+};
+
+/** Whether the current user has any recently viewed samples. */
+export const useHasRecentSamples = () => useSyncExternalStore(subscribe, getSnapshot).length > 0;
+
 /** The user's recently viewed samples, newest first. */
 export const useRecentSamples = (userName: string | undefined) => {
   useEffect(() => {

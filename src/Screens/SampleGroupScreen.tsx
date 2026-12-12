@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -7,7 +7,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Appbar, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -18,6 +18,7 @@ import { tileColorAt } from "@/constants/colors";
 import { combinedGroupNamed, iconForTitle, normalizeTitle } from "@/constants/sampleGroups";
 import { layout, theme } from "@/constants/theme";
 import { useSampleContext } from "@/context/SampleContext";
+import { useSettings } from "@/hooks/useSettings";
 import type { SampleResponse, SubSbuDataTypes } from "@/types/SampleDataTypes";
 import { materialNameOf, samplePlacement } from "@/utils/displayName";
 import { presetForTime, presetRange, resultTime } from "@/utils/sampleResults";
@@ -34,9 +35,18 @@ export default function SampleGroupScreen() {
     /** The Home tile's color index, so the header matches the tile. */
     color?: string;
   }>();
-  const tileColor = tileColorAt(color);
-  const { samples, loading, refresh, recentSamples, recentSamplesLoading, setSampleRange } =
-    useSampleContext();
+  // Settings › Display can turn department colors off.
+  const { coloredHeaders } = useSettings();
+  const tileColor = coloredHeaders ? tileColorAt(color) : undefined;
+  const {
+    samples,
+    loading,
+    refresh,
+    refreshResults,
+    recentSamples,
+    recentSamplesLoading,
+    setSampleRange,
+  } = useSampleContext();
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
 
   const combined = combinedGroupNamed(title);
@@ -71,8 +81,19 @@ export default function SampleGroupScreen() {
   }, [recentSamples]);
 
   const latestOf = (item: SubSbuDataTypes) => latestById.get(item.SampleId.trim().toLowerCase());
-  // Only samples with a result in the last 7 days get a card.
-  const withResults = (list: SubSbuDataTypes[]) => list.filter((item) => latestOf(item));
+  // Only samples with a result in the last 7 days get a card, newest result first.
+  const withResults = (list: SubSbuDataTypes[]) =>
+    list
+      .filter((item) => latestOf(item))
+      .sort((a, b) => resultTime(latestOf(b)!) - resultTime(latestOf(a)!));
+
+  // Each time the screen is opened (or returned to), fetch today's results
+  // again so new samples appear; what's shown stays until they arrive.
+  useFocusEffect(
+    useCallback(() => {
+      refreshResults();
+    }, [refreshResults])
+  );
 
   // Still loading: nothing found yet, or the samples list itself isn't in.
   const waiting = loading || recentSamplesLoading;
@@ -135,7 +156,7 @@ export default function SampleGroupScreen() {
                   name: materialNameOf(item),
                   // "Blast Furnace › BF 2" under the title on the detail screen.
                   department: title,
-                  ...(tileColor && color ? { color } : {}),
+                  ...(tileColorAt(color) && color ? { color } : {}),
                   ...(combined && tab ? { item: tab.title } : {}),
                 },
               });

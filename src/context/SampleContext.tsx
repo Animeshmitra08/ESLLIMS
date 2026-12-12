@@ -2,16 +2,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 import { useAuth } from "@/context/AuthContext";
 import { fetchLims } from "@/services/ApiServices";
+import { useSettings } from "@/hooks/useSettings";
+import { loadOffline, scheduleSaveOffline } from "@/services/offlineStore";
 import {
   PREFETCH_DAYS,
   daysBetween,
+  exportDays,
   fetchDays,
+  importDays,
   invalidateDays,
   pruneCache,
   readDays,
   recentDays,
   setCacheOwner,
 } from "@/services/sampleResultsCache";
+import { ensureSettingsLoaded } from "@/services/settingsStore";
 import { toDateParam } from "@/utils/dateParam";
 import type { SampleResponse, SubSbuDataTypes } from "@/types/SampleDataTypes";
 
@@ -27,6 +32,8 @@ interface SampleContextType {
   error: string | null;
   /** Fetch the samples again. */
   refresh: () => void;
+  /** Fetch today's and yesterday's results again, keeping what's shown meanwhile. */
+  refreshResults: () => void;
 
   /** Range used by fetchSampleAllData. Today by default. */
   sampleRange: DateRange;
@@ -213,18 +220,66 @@ export const SampleProvider = ({ children }: { children: React.ReactNode }) => {
     invalidateDays(recentDays(2));
     setCacheVersion((v) => v + 1);
   }, []);
+  // Lighter than refresh: only today's (and yesterday's) results are fetched
+  // again, behind the data already shown — no spinner.
+  const refreshResults = useCallback(() => {
+    invalidateDays(recentDays(2));
+    setCacheVersion((v) => v + 1);
+  }, []);
   const resetSampleRange = useCallback(() => setSampleRange(currentDayRange()), []);
 
   // Results from a previous user or an older request are not shown.
   const current = requestKey && result?.key === requestKey ? result : null;
 
+  // ─── Saved on the device (Settings › Data & storage) ─────────────────────
+  // On start-up, show the last saved data at once; fresh data replaces it as
+  // it loads. Saved days count as out of date, so they're downloaded again.
+  const { saveOffline } = useSettings();
+  const [offline, setOffline] = useState<{ user: string; samples: SubSbuDataTypes[] } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!userName) return;
+    let cancelled = false;
+    (async () => {
+      // The saved setting, not the default, decides whether to read the file.
+      const settings = await ensureSettingsLoaded();
+      if (cancelled || !settings.saveOffline) return;
+      const snapshot = await loadOffline(userName);
+      if (cancelled || !snapshot) return;
+      setCacheOwner(userName);
+      if (importDays(userName, snapshot.days)) bumpCache();
+      setOffline({ user: userName, samples: snapshot.samples });
+    })().catch((e) => console.warn("Failed to load saved data", e));
+    return () => {
+      cancelled = true;
+    };
+  }, [userName, bumpCache]);
+
+  const offlineSamples = offline && offline.user === userName ? offline.samples : null;
+  const liveSamples = current && current.error === null ? current.samples : null;
+
+  // Save after new data arrives (debounced, see offlineStore).
+  useEffect(() => {
+    if (!userName || !saveOffline) return;
+    const samplesToSave = liveSamples ?? offlineSamples;
+    scheduleSaveOffline(userName, () => {
+      const savedDays = exportDays(recentDays(PREFETCH_DAYS));
+      if (!samplesToSave?.length && Object.keys(savedDays).length === 0) return null;
+      return { savedAt: Date.now(), samples: samplesToSave ?? [], days: savedDays };
+    });
+  }, [userName, saveOffline, liveSamples, offlineSamples, cacheVersion]);
+
   return (
     <SampleContext.Provider
       value={{
-        samples: current?.samples ?? [],
-        loading: requestKey !== null && current === null,
-        error: current?.error ?? null,
+        samples: liveSamples ?? offlineSamples ?? current?.samples ?? [],
+        loading: requestKey !== null && current === null && offlineSamples === null,
+        // With saved data on screen, a failed refresh isn't shown as an error.
+        error: offlineSamples && !liveSamples ? null : (current?.error ?? null),
         refresh,
+        refreshResults,
         sampleRange,
         setSampleRange,
         resetSampleRange,

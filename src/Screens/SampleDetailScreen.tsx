@@ -13,6 +13,7 @@ import TrendChart, { type TrendPoint } from "@/components/sample/TrendChart";
 import { tileColorAt } from "@/constants/colors";
 import { layout, theme } from "@/constants/theme";
 import { useSampleContext } from "@/context/SampleContext";
+import { useSettings } from "@/hooks/useSettings";
 import { addRecentSample } from "@/services/recentSamplesStore";
 import type { SampleParameter, SampleResponse } from "@/types/SampleDataTypes";
 import {
@@ -68,7 +69,9 @@ export default function SampleDetailScreen() {
     /** The Home tile's color index, so the header matches the tile. */
     color?: string;
   }>();
-  const tileColor = tileColorAt(color);
+  // Settings › Display can turn department colors off.
+  const { coloredHeaders } = useSettings();
+  const tileColor = coloredHeaders ? tileColorAt(color) : undefined;
   // "Blast Furnace › BF 2" under the title.
   const path = [department, item].filter(Boolean).join(" › ") || undefined;
 
